@@ -1,201 +1,102 @@
 import streamlit as st
-import pandas as pd
+
 import numpy as np
-import time
-import matplotlib.pyplot as plt
+import pandas as pd
 
 class Entrada:
-    def __init__(self, n: int, m: int, k: int, pos: np.array):
-        assert n > 0, "El número de dimensiones debe ser mayor a 0"
-        assert m > 0, "El número de pasos debe ser mayor a 0"
-        assert k > 0, "El número de caminatas debe ser mayor a 0"
+
+    def __init__(self, n: int, a: float, b: float, opcion_funcion: int):
+
+        assert n > 0, "tamaño de muestra deber ser mayor a 0"
+
         self.n = n
-        self.m = m
-        self.k = k
-        self.pos = pos
+        self.a = a
+        self.b = b
+        self.opcion_funcion = opcion_funcion
 
-class Caminatas_aleatorias(Entrada):
-    def __init__(self, n: int, m: int, k: int, pos: np.array, df: pd.DataFrame):
-        super().__init__(n, m, k, pos)
-        self.df = df
+class Montecarlo(Entrada):
 
-    @staticmethod
-    def distancia_euclideana(pos, n):
-        sum_val = 0
-        for dimension in range(n):
-            sum_val += pos[dimension] ** 2
-        return np.sqrt(sum_val)
+    def __init__(self, n: int, a: float, b: float, opcion_funcion: int, df: pd.DataFrame):
 
-    def caminatas(self):
-        n = self.n
-        m = self.m
-        k = self.k
-        pos = self.pos
-        df = self.df
-
-        df = pd.DataFrame(columns=['Caminata', 'Posicion Final', 'Distancia', 'Tiempo'])
-
-        for caminata in range(k):
-            pos = np.array([0] * n)
-            tiempo_i = time.time()
-            for paso in range(m):
-                for dimension in range(n):
-                    if np.random.randint(0, 2) == 1:
-                        pos[dimension] += 1
-                    else:
-                        pos[dimension] -= 1
-
-            tiempo_f = time.time()
-            tiempo_ejecucion = tiempo_f - tiempo_i
-
-            df.loc[caminata, 'Caminata'] = caminata
-            df.loc[caminata, 'Posicion Final'] = str(pos)
-            df.loc[caminata, 'Distancia'] = Caminatas_aleatorias.distancia_euclideana(pos, n)
-            df.loc[caminata, 'Tiempo'] = tiempo_ejecucion
+        super().__init__(n, a, b, opcion_funcion)
 
         self.df = df
-        return df
+
+    def funcion(self, x):
+
+        if self.opcion_funcion == 1:
+            return 1 / (np.exp(x) + np.exp(-x))
+        elif self.opcion_funcion == 2:
+            return 2 / (np.exp(x) + np.exp(-x))
+
+    def estimar_integral(self):
+
+        n, a, b = self.n, self.a, self.b
+
+        df = pd.DataFrame(columns=["x_i", "f(x_i)", "(b-a)/n * f(x_i)", "2/pi * (b-a)/n * f(x_i)"])
+
+        x = np.random.uniform(a, b, n)
+        fx = self.funcion(x)
+        integral_estimada = (2 / np.pi) * ((b - a) / n) * np.sum(fx)
+
+        df["x_i"] = x
+        df["f(x_i)"] = fx
+        df["(b-a)/n * f(x_i)"] = ((b - a) / n) * fx
+        df["2/pi * (b-a)/n * f(x_i)"] = (2 / np.pi) * ((b - a) / n) * fx
+
+        self.df = df
+
+        return df, integral_estimada
 
 def main():
-    st.set_page_config(page_title = "Movimiento Browniano", 
-                       layout = "wide", 
-                       initial_sidebar_state = "expanded")
-    
-    st.title("Movimiento Browniano")
+
+    st.set_page_config(page_title = "Montecarlo", layout = "wide")
+
+    st.title("Montecarlo - Estimación Integral")
 
     st.sidebar.header("Parámetros")
-    
-    dimensiones = st.sidebar.number_input(
-        label = "Número de dimensiones",
-        min_value = 1,
-        max_value = 1000000,
-        value = 2
-    )
-    
-    pasos = st.sidebar.number_input(
-        label  = "Número de pasos",
-        min_value = 1,
-        max_value = 1000001,
-        value = 1
-    )
-    
-    caminatas = st.sidebar.number_input(
-        label ="Número de caminatas",
-        min_value = 1,
-        max_value = 1000002,
-        value = 1
-    )
 
-    col1, col2 = st.sidebar.columns(2)
-    with col1:
-        ejecutar_simulacion = st.button("Ejecutar Simulación")
-    with col2:
-        descargar_csv = st.button("Descargar CSV")
+    opcion_funcion = st.sidebar.selectbox(
+        "selecciona función",
+        (1, 2),
+        format_func = lambda x: 
+            "f(x) = 1 / (e^x + e^{-x})" if x == 1 else "f(x) = 2 / (e^x + e^{-x})"
+    )
+    n = st.sidebar.number_input("número réplicas (n)", min_value = 1, value = 100)
+    a = st.sidebar.number_input("límite inferior (a)", value = -6.0)
+    b = st.sidebar.number_input("límite superior (b)", value = 6.0)
 
-    if ejecutar_simulacion:
-        st.info(f"Simulación {dimensiones}D, {pasos} pasos y {caminatas} caminatas")
+    ejecutar = st.sidebar.button("ejecutar")
+    descargar = st.sidebar.button("descargar CSV")
+
+    if ejecutar:
+
+        entrada = Entrada(n, a, b, opcion_funcion)
+        montecarlo = Montecarlo(entrada.n, entrada.a, entrada.b, entrada.opcion_funcion, pd.DataFrame())
+
+        df, integral_estimada = montecarlo.estimar_integral()
+
+        st.subheader("resultados")
         
-        entrada = Entrada(dimensiones, pasos, caminatas, np.array([0] * dimensiones))
-        algoritmo = Caminatas_aleatorias(entrada.n, entrada.m, entrada.k, entrada.pos, pd.DataFrame())
-        
-        resultado_df = algoritmo.caminatas()
-        
-        st.subheader("Resultados")
-        st.dataframe(resultado_df)
+        st.write(df)
 
         col1, col2, col3, col4 = st.columns(4)
         with col1:
-            st.metric("Caminatas", len(resultado_df))
+            st.metric("número replicas (n)", n)
         with col2:
-            st.metric("Distancia Promedio", f"{resultado_df['Distancia'].mean():.3f}")
+            st.metric("limite inferior (a)", a)
         with col3:
-            st.metric("Distancia Máxima", f"{resultado_df['Distancia'].max():.3f}")
+            st.metric("limite superior (b)", b)
         with col4:
-            st.metric("Tiempo Total (s)", f"{resultado_df['Tiempo'].sum():.3f}")
+            st.metric("integral estimada (2/pi * (b-a)/n * sum(f(x_i)))", f"{integral_estimada:.6f}")
 
-        st.subheader("Gráficas")
-        
-        if dimensiones == 1:
-            st.markdown("#### Posiciones Finales")
-            x = []
+        st.session_state.df = df
 
-            for pos_str in resultado_df['Posicion Final']:
-                parts = pos_str.strip('[]').split()
-                if len(parts) >= 1:
-                    x.append(float(parts[0]))
-            
-            fig, ax = plt.subplots(figsize = (10, 4))
-            ax.scatter(range(len(x)), x)
-            ax.set_xlabel('Caminata')
-            ax.set_ylabel('Posición Final')
-            ax.set_title('Posiciones Finales')
-            ax.grid(True)
-            st.pyplot(fig)
-
-        elif dimensiones == 2:
-            st.markdown("#### Posiciones Finales")
-            x = []
-            y = []
-            
-            for pos_str in resultado_df['Posicion Final']:
-                parts = pos_str.strip('[]').split()
-                if len(parts) >= 2:
-                    x.append(float(parts[0]))
-                    y.append(float(parts[1]))
-            
-            fig, ax = plt.subplots(figsize = (10, 8))
-            ax.scatter(x, y)
-            ax.set_xlabel('X')
-            ax.set_ylabel('Y')
-            ax.set_title('Posiciones Finales')
-            ax.grid(True)
-            st.pyplot(fig)
-        
-        elif dimensiones == 3:
-            st.markdown("#### Posiciones Finales")
-            x = []
-            y = []
-            z = []
-            
-            for pos_str in resultado_df['Posicion Final']:
-                parts = pos_str.strip('[]').split()
-                if len(parts) >= 3:
-                        x.append(float(parts[0]))
-                        y.append(float(parts[1]))
-                        z.append(float(parts[2]))
-            
-            fig = plt.figure(figsize = (10, 8))
-            ax = fig.add_subplot(111, projection='3d')
-            ax.scatter(x, y, z)
-            ax.set_xlabel('X')
-            ax.set_ylabel('Y')
-            ax.set_zlabel('Z')
-            ax.set_title('Posiciones Finales')
-            st.pyplot(fig)
-        
-        else:
-            st.info(f"Visualización no disponible para >3 dimensiones")
-
-        st.markdown("#### Distribución de distancias")
-        fig, ax = plt.subplots(figsize = (10, 6))
-        ax.hist(resultado_df['Distancia'], edgecolor = 'black')
-        ax.set_xlabel('Distancia Euclidiana')
-        ax.set_ylabel('Frecuencia')
-        ax.set_title('Distribución de distancias')
-        ax.grid(True)
-        st.pyplot(fig)
-
-        st.session_state.resultado_df = resultado_df
-
-    if descargar_csv and hasattr(st.session_state, 'resultado_df'):
-        csv_data = st.session_state.resultado_df.to_csv(index = False)
-        st.download_button(
-            label = "Descargar CSV",
-            data = csv_data,
-            file_name = "movimiento_browniano.csv"
-        )
-    elif descargar_csv:
-        st.warning("Ejecutar primero")
+    if descargar and hasattr(st.session_state, "df"):
+        csv = st.session_state.df.to_csv(index = False)
+        st.download_button("descargar CSV", csv, "resultados_montecarlo.csv")
+    elif descargar:
+        st.warning("primero ejecutar.")
 
 if __name__ == "__main__":
     main()
