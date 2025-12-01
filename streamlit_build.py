@@ -96,7 +96,7 @@ def main():
         csv = st.session_state.df.to_csv(index = False)
         st.download_button("descargar CSV", csv, "resultados_montecarlo.csv")
     elif descargar:
-        st.warning("primero ejecutar.")
+        st.warning("primero ejecutar")
 
 if __name__ == "__main__":
     main()
